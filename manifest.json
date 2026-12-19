@@ -1,8 +1,8 @@
 {
   "name": "Laboratório da Maju",
   "short_name": "Lab da Maju",
-  "start_url": "/",
-  "scope": "/",
+  "start_url": "./",
+  "scope": "./",
   "display": "standalone",
   "background_color": "#0B1F4B",
   "theme_color": "#0B1F4B",
