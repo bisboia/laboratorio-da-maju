@@ -1,0 +1,53 @@
+:root{--navy:#0B1F4B;--navy2:#16306b;--navy3:#2a4a92;--white:#fff;--soft:#e8eefc;--soft2:#f4f7ff}
+*{box-sizing:border-box;font-family:system-ui,"Segoe UI",Roboto,sans-serif}
+body{margin:0;background:var(--navy);color:var(--white);min-height:100vh}
+header{display:flex;justify-content:space-between;align-items:center;padding:14px 18px;gap:8px;flex-wrap:wrap}
+h1{font-size:20px;margin:0}
+.hdr-right{display:flex;gap:8px;align-items:center}
+.wrap{padding:0 14px 40px;max-width:1200px;margin:0 auto}
+button{background:var(--white);color:var(--navy);border:0;border-radius:10px;padding:8px 12px;font-weight:600;cursor:pointer;font-size:14px}
+button:hover{filter:brightness(.95)}
+button.sec{background:var(--navy2);color:var(--white);border:1px solid var(--navy3)}
+button.sec2{background:var(--soft);color:var(--navy)}
+button.mini{padding:4px 8px;font-size:12px;border-radius:8px}
+.pill{background:var(--navy2);border:1px solid var(--navy3);border-radius:20px;padding:5px 10px;font-size:13px}
+.tabs{display:flex;gap:6px;overflow-x:auto;padding:4px 0 12px}
+.tab{background:var(--navy2);color:#fff;border:1px solid var(--navy3);white-space:nowrap}
+.tab.on{background:#fff;color:var(--navy)}
+.card{background:var(--white);color:var(--navy);border-radius:16px;padding:14px;margin:8px 0;box-shadow:0 4px 14px rgba(0,0,0,.18)}
+.center{text-align:center}
+.centerrow{justify-content:center}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px}
+.week{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin-top:8px}
+.day h3{margin:2px 0 10px;font-size:15px;display:flex;justify-content:space-between;align-items:baseline}
+.day.today{outline:3px solid #9fb6ff}
+.task{border:1px solid var(--soft);background:var(--soft2);border-radius:12px;padding:9px;margin-bottom:8px}
+.task.done{opacity:.6}
+.task.done b{text-decoration:line-through}
+textarea{width:100%;border:1px solid var(--soft);border-radius:8px;margin-top:6px;font-size:13px;padding:6px;resize:vertical;color:var(--navy)}
+.tag{font-size:12px;padding:3px 9px;border-radius:20px;border:1px solid var(--navy);background:#fff;color:var(--navy);margin:4px 4px 0 0}
+.tag.on{background:var(--navy);color:#fff}
+.bar{height:9px;background:var(--soft);border-radius:9px;overflow:hidden;margin:6px 0}
+.bar div{height:100%;background:var(--navy);border-radius:9px}
+label{display:block;font-size:13px;font-weight:600;margin-top:6px}
+input,select{width:100%;padding:8px;border:1px solid #cdd8f5;border-radius:9px;margin:3px 0 6px;font-size:14px;color:var(--navy);background:#fff}
+input[type=checkbox]{width:auto;margin:0 4px 0 0;transform:scale(1.15)}
+.row{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin:6px 0}
+.hidden{display:none !important}
+.cat{font-size:40px;text-align:center}
+.cat.big{font-size:64px}
+.small{font-size:13px;opacity:.85}
+.status{font-size:12px;padding:3px 9px;border-radius:20px;background:var(--soft);font-weight:600}
+.status.ok{background:#dff3e6;color:#145a32}
+.status.warn{background:#fff1d6;color:#7a4b00}
+.note{background:var(--navy2);border:1px solid var(--navy3);border-radius:12px;padding:10px;margin-bottom:8px}
+.sub{margin:16px 0 4px;font-size:16px}
+.timer{font-size:56px;font-weight:800;letter-spacing:2px;margin:6px 0}
+.chart{display:flex;align-items:flex-end;gap:6px;height:140px;padding-top:10px}
+.chart .b{flex:1;background:var(--navy);border-radius:6px 6px 0 0;min-height:4px;position:relative}
+.chart .b span{position:absolute;top:-18px;width:100%;text-align:center;font-size:11px}
+.toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#fff;color:var(--navy);padding:12px 18px;border-radius:30px;font-weight:700;box-shadow:0 6px 20px rgba(0,0,0,.35);z-index:99}
+.revitem{display:flex;gap:6px;align-items:center;padding:6px 0;border-bottom:1px solid var(--soft)}
+.qitem{border-bottom:1px solid var(--soft);padding:8px 0}
+@keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.08)}}
+.running{animation:pulse 2s infinite}

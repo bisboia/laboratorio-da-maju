@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0B1F4B">
+<title>Laboratório da Maju</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%230B1F4B'/%3E%3Ctext x='50' y='70' font-size='62' text-anchor='middle'%3E🐱%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+</head>
+<body>
+<header>
+  <h1>🐾 Laboratório da Maju</h1>
+  <div class="hdr-right"><span id="streak" class="pill hidden"></span><button id="btnLogin">Entrar com Google</button><button id="btnLogout" class="sec hidden">Sair</button></div>
+</header>
+
+<div id="loggedOut" class="wrap"><div class="card center"><div class="cat big">🐱</div><p>Entre com sua conta Google para abrir seu laboratório.</p></div></div>
+
+<div id="app" class="wrap hidden">
+  <nav class="tabs">
+    <button class="tab on" data-tab="estudos">📚 Estudos</button>
+    <button class="tab" data-tab="leituras">📖 Leituras</button>
+    <button class="tab" data-tab="perguntas">❓ Perguntas</button>
+    <button class="tab" data-tab="foco">⏱️ Foco</button>
+    <button class="tab" data-tab="domingo">🗓️ Domingo</button>
+  </nav>
+
+  <!-- ESTUDOS -->
+  <section id="tab-estudos">
+    <div id="msg" class="note hidden"></div>
+    <div class="row">
+      <div><button class="sec" id="prev">◀</button> <b id="weekLabel"></b> <button class="sec" id="next">▶</button></div>
+      <div><button class="sec" id="btnMin">😿 Dia difícil? Modo mínimo</button> <button id="btnAdd">+ Adicionar material</button></div>
+    </div>
+    <div id="form" class="card hidden">
+      <b id="formTitle">Novo material</b>
+      <label>Nome</label><input id="fName" placeholder="Ex.: Fenômenos de Transporte">
+      <label>Tipo</label><select id="fType"><option value="livro">Livro</option><option value="curso">Curso online</option></select>
+      <label>Dividir por</label><select id="fUnitKind"><option value="cap.">Capítulos</option><option value="pág.">Páginas</option><option value="aula">Aulas</option><option value="módulo">Módulos</option></select>
+      <label>Quantidade total (de capítulos, páginas ou aulas)</label><input id="fUnits" type="number" min="1">
+      <label>Começar a partir de (ex.: capítulo 1)</label><input id="fFirst" type="number" min="1" value="1">
+      <label>Minutos por unidade</label><input id="fMin" type="number" min="1" placeholder="Ex.: 40">
+      <label>% extra para prática (Active Recall / Feynman)</label><input id="fPract" type="number" min="0" value="50">
+      <label>Como dividir</label><select id="fMode"><option value="perDay">Quantidade por dia</option><option value="minutes">Minutos por dia</option><option value="deadline">Até uma data (ex.: prova)</option></select>
+      <div id="boxValue"><label id="lblValue">Quantidade por dia</label><input id="fValue" type="number" min="1"></div>
+      <div id="boxDeadline" class="hidden"><label>Data da prova / meta</label><input id="fDeadline" type="date"><small>Os 2 últimos dias úteis antes ficam livres para revisão.</small></div>
+      <label>Começar em</label><input id="fStart" type="date">
+      <div class="row"><button id="save">Salvar e gerar cronograma</button><button class="sec2" id="cancel">Cancelar</button></div>
+    </div>
+    <div id="materials" class="grid"></div>
+    <div id="reviews"></div>
+    <div id="week" class="week"></div>
+  </section>
+
+  <!-- LEITURAS -->
+  <section id="tab-leituras" class="hidden">
+    <div class="row"><b>Minhas leituras</b><button id="btnAddRead">+ Nova leitura</button></div>
+    <div id="readForm" class="card hidden">
+      <label>Tipo</label><select id="rKind"><option value="livro">Livro</option><option value="artigo">Artigo</option></select>
+      <label>Título</label><input id="rTitle">
+      <label>Autor(es)</label><input id="rAuthor">
+      <label>Total de páginas</label><input id="rTotal" type="number" min="1">
+      <label>Meta para terminar (opcional)</label><input id="rGoal" type="date">
+      <label>Etiqueta (ex.: Pesquisa, Inglês, Lazer)</label><input id="rTag">
+      <div class="row"><button id="rSave">Salvar</button><button class="sec2" id="rCancel">Cancelar</button></div>
+    </div>
+    <div id="readSummary"></div>
+    <h3 class="sub">📕 Livros</h3><div id="readBooks" class="grid"></div>
+    <h3 class="sub">📄 Artigos</h3><div id="readArticles" class="grid"></div>
+  </section>
+
+  <!-- PERGUNTAS -->
+  <section id="tab-perguntas" class="hidden">
+    <div class="card">
+      <b>Active Recall 🧠</b>
+      <p class="small">Anote perguntas enquanto estuda (botão ❓ nas tarefas). Aqui você sorteia e tenta responder antes de ver a resposta.</p>
+      <select id="qFilter"></select>
+      <div class="row"><button id="qDraw">🎲 Sortear pergunta</button><button class="sec2" id="qAdd">+ Nova pergunta</button></div>
+      <div id="qDrawn"></div>
+    </div>
+    <div id="qList"></div>
+  </section>
+
+  <!-- FOCO -->
+  <section id="tab-foco" class="hidden">
+    <div class="card center">
+      <b>Timer de foco</b>
+      <div id="focusCat" class="cat big">🐱</div>
+      <div id="timer" class="timer">20:00</div>
+      <select id="focusMat"></select>
+      <div class="row centerrow"><button id="tStart">▶ Começar</button><button class="sec2" id="tPause">⏸ Pausar</button><button class="sec2" id="tStop">⏹ Parar</button></div>
+      <p class="small" id="focusInfo"></p>
+    </div>
+    <div class="card"><b>Seu foco crescendo 📈</b><div id="focusChart" class="chart"></div></div>
+  </section>
+
+  <!-- DOMINGO -->
+  <section id="tab-domingo" class="hidden">
+    <div class="card"><div class="cat">😺💤</div><b>Organização da semana</b><p class="small">Domingo é folga. Só uns 15 minutinhos para olhar a semana e planejar a próxima.</p></div>
+    <div id="sundaySummary"></div>
+  </section>
+</div>
+
+<div id="toast" class="toast hidden"></div>
+
+<script src="app1.js"></script>
+<script src="app2.js"></script>
+<script src="app3.js"></script>
+<script src="app4.js"></script>
+</body>
+</html>
