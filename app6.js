@@ -1,20 +1,35 @@
-// ===== Laboratório da Maju — parte 6: capítulos/módulos com seções/aulas (com botões) + capas dos livros =====
+// ===== Laboratório da Maju — parte 6: capítulos/módulos, seções/aulas com duração, importar texto, capas =====
 
-// ---------- CAPÍTULOS / MÓDULOS ----------
+// ---------- ESTRUTURA ----------
+// Formato de texto: "# Módulo" e, embaixo, uma aula por linha com a duração no fim (ex.: "Aula 1 Intro | 12:30").
+function readDur(s){
+  var m = String(s).match(/^(.*?)\s*(?:\||–|-|·)?\s*(?:(\d{1,2}):)?(\d{1,2}):(\d{2})\s*$/);
+  if (m && (m[2] || m[3])) {
+    var h = m[2] ? +m[2] : 0, mi = +m[3], se = +m[4];
+    return {name: m[1].trim(), min: Math.max(1, Math.round(h*60 + mi + se/60))};
+  }
+  var k = String(s).match(/^(.*?)\s*(?:\||–|-|·)?\s*(?:(\d+)\s*h)?\s*(\d+)\s*min\.?\s*$/i);
+  if (k && k[3]) return {name: k[1].trim(), min: (k[2] ? +k[2]*60 : 0) + +k[3]};
+  return {name: String(s).trim(), min: 0};
+}
 function parseStruct(txt){
   var g = "", out = [];
   String(txt||"").split(/\r?\n/).forEach(function(l){
     l = l.trim(); if (!l) return;
     if (l.charAt(0) === "#") { g = l.replace(/^#+\s*/, ""); return; }
-    out.push({name:l, group:g});
+    var d = readDur(l);
+    if (!d.name && d.min && out.length) { out[out.length-1].min = d.min; return; }
+    if (!d.name) return;
+    out.push({name:d.name, group:g, min:d.min});
   });
   return out;
 }
+function fmtDur(min){ return min ? " | " + Math.floor(min/60) + ":" + pad(min%60) + ":00" : ""; }
 function structText(items){
   var g = null, s = [];
   (items||[]).forEach(function(it){
     if (it.group !== g) { g = it.group; s.push(g ? "# "+g : "#"); }
-    s.push(it.name);
+    s.push(it.name + fmtDur(it.min));
   });
   return s.join("\n");
 }
@@ -25,15 +40,49 @@ function titleFor(m, t){
   a.forEach(function(x){ if (x.group && groups.indexOf(x.group) < 0) groups.push(x.group); });
   return (groups.length ? groups.join(" / ")+" · " : "") + a.map(function(x){ return x.name; }).join(" + ");
 }
+function hasDur(m){ return !!(m && m.items && m.items.some(function(x){ return x.min; })); }
+
+// ----- cronograma usando a duração real das aulas -----
+var _buildTasks6 = buildTasks;
+buildTasks = function(m, startUnit, startDate){
+  if (!hasDur(m)) { _buildTasks6(m, startUnit, startDate); return; }
+  var f = 1 + (m.pract||0)/100;
+  var list = m.items.slice(startUnit-1); if (!list.length) return;
+  var dur = list.map(function(x){ return (x.min || m.minPerUnit || 10) * f; });
+  var days = [], cur = [], sum = 0, budget;
+  function push(){ if (cur.length) days.push(cur); cur = []; sum = 0; }
+  if (m.mode === "perDay") {
+    list.forEach(function(x,i){ cur.push(i); if (cur.length >= Math.max(1, m.value)) push(); });
+  } else {
+    if (m.mode === "minutes") budget = Math.max(5, m.value);
+    else {
+      var total = dur.reduce(function(a,b){ return a+b; }, 0);
+      var nd = Math.max(1, workdays(firstWork(startDate), m.deadline || startDate).length - 2);
+      budget = total / nd;
+    }
+    dur.forEach(function(d,i){
+      if (cur.length && sum + d > budget * 1.1) push();
+      cur.push(i); sum += d;
+    });
+  }
+  push();
+  var day = firstWork(startDate);
+  days.forEach(function(g){
+    var mins = g.reduce(function(a,i){ return a + dur[i]; }, 0);
+    data.tasks.push({id:uidGen(), mat:m.id, date:day, from:startUnit+g[0], to:startUnit+g[g.length-1],
+      min:Math.round(mins), done:false, doneAt:"", note:"", tag:""});
+    day = nextWork(day);
+  });
+};
 
 // ----- editor com botões -----
-var sModel = []; // [{name:"Cap. 2", secs:["2A ...","2B ..."]}]
+var sModel = [];
 function modelFromItems(items){
   var out = [], cur = null;
   (items||[]).forEach(function(it){
-    if (!it.group) { out.push({name:it.name, secs:[]}); cur = null; return; }
-    if (!cur || cur.name !== it.group) { cur = {name:it.group, secs:[]}; out.push(cur); }
-    cur.secs.push(it.name);
+    var g = it.group || "";
+    if (!cur || cur.name !== g) { cur = {name:g, secs:[]}; out.push(cur); }
+    cur.secs.push({name:it.name, min:it.min||0});
   });
   return out;
 }
@@ -41,9 +90,11 @@ function syncStruct(){
   var lines = [];
   sModel.forEach(function(c){
     var name = (c.name||"").trim();
-    var secs = c.secs.map(function(s){ return (s||"").trim(); }).filter(function(s){ return s; });
-    if (secs.length) { lines.push(name ? "# "+name : "#"); secs.forEach(function(s){ lines.push(s); }); }
-    else if (name) { lines.push("#"); lines.push(name); }
+    var secs = c.secs.filter(function(s){ return (s.name||"").trim(); });
+    if (secs.length) {
+      lines.push(name ? "# "+name : "#");
+      secs.forEach(function(s){ lines.push(s.name.trim() + fmtDur(+s.min||0)); });
+    } else if (name) { lines.push("#"); lines.push(name); }
   });
   $("fStruct").value = lines.join("\n");
   $("fStruct").oninput();
@@ -52,16 +103,27 @@ function renderBuilder(){
   var h = "";
   sModel.forEach(function(c, i){
     h += '<div class="sb-ch"><div class="sb-row">'
-      + '<input data-b="ch" data-i="'+i+'" value="'+esc(c.name)+'" placeholder="Capítulo ou módulo (ex.: Cap. 2 Primeira Lei)">'
-      + '<button type="button" class="mini sec2" data-b="delch" data-i="'+i+'" title="Excluir capítulo">🗑️</button></div>';
+      + '<input data-b="ch" data-i="'+i+'" value="'+esc(c.name)+'" placeholder="Capítulo ou módulo (ex.: Módulo 2 Funções)">'
+      + '<button type="button" class="mini sec2" data-b="delch" data-i="'+i+'" title="Excluir">🗑️</button></div>';
     c.secs.forEach(function(s, j){
-      h += '<div class="sb-row sb-sec">↳ <input data-b="sec" data-i="'+i+'" data-j="'+j+'" value="'+esc(s)+'" placeholder="Seção ou aula (ex.: 2A Energia interna)">'
-        + '<button type="button" class="mini sec2" data-b="delsec" data-i="'+i+'" data-j="'+j+'" title="Excluir seção">✕</button></div>';
+      h += '<div class="sb-row sb-sec">↳ <input data-b="sec" data-i="'+i+'" data-j="'+j+'" value="'+esc(s.name)+'" placeholder="Seção ou aula">'
+        + '<input class="sb-min" type="number" min="0" data-b="min" data-i="'+i+'" data-j="'+j+'" value="'+(s.min||"")+'" placeholder="min">'
+        + '<button type="button" class="mini sec2" data-b="delsec" data-i="'+i+'" data-j="'+j+'" title="Excluir">✕</button></div>';
     });
     h += '<button type="button" class="mini sec2 sb-add" data-b="addsec" data-i="'+i+'">+ Seção / aula</button></div>';
   });
-  h += '<button type="button" class="mini" data-b="addch">+ Capítulo / módulo</button>';
+  h += '<div class="sb-row"><button type="button" class="mini" data-b="addch">+ Capítulo / módulo</button>'
+    + '<button type="button" class="mini sec2" data-b="imp">📥 Importar texto</button></div>'
+    + '<div id="sImp" class="hidden"><small>Cole aqui o texto que o Claude converteu:</small>'
+    + '<textarea id="sImpTxt" rows="7" placeholder="# Módulo 1 Introdução\nAula 1 Boas-vindas | 3:20\nAula 2 Instalação | 12:05\n# Módulo 2 Funções\nAula 3 Funções básicas | 18:40"></textarea>'
+    + '<div class="sb-row"><button type="button" class="mini" data-b="impok">Aplicar</button><button type="button" class="mini sec2" data-b="impx">Cancelar</button></div></div>';
   $("sBuilder").innerHTML = h;
+}
+// curso online: abre o importar sozinho
+function autoImp(){
+  var box = $("sImp"); if (!box) return;
+  if ($("fType").value === "curso" && !sModel.length) box.classList.remove("hidden");
+  else if ($("fType").value !== "curso" && !$("sImpTxt").value.trim()) box.classList.add("hidden");
 }
 
 (function(){
@@ -71,9 +133,10 @@ function renderBuilder(){
     + ".cover.ph{display:flex;align-items:center;justify-content:center;font-size:30px}"
     + ".bookbody{flex:1;min-width:0}"
     + ".sb-ch{border:1px solid #cdd8f5;border-radius:12px;padding:8px 10px;margin:6px 0;background:#f4f7ff}"
-    + ".sb-row{display:flex;gap:6px;align-items:center}"
+    + ".sb-row{display:flex;gap:6px;align-items:center;margin-top:4px}"
     + ".sb-row input{margin:3px 0}"
     + ".sb-sec{margin-left:16px;font-size:14px}"
+    + ".sb-min{width:72px !important;flex-shrink:0}"
     + ".sb-add{margin:4px 0 0 16px}";
   document.head.appendChild(st);
 
@@ -81,7 +144,7 @@ function renderBuilder(){
   var box = document.createElement("div");
   box.className = "fld full";
   box.style.gridColumn = "1/-1";
-  box.innerHTML = '<label>Estrutura (opcional): capítulos ou módulos, com as seções ou aulas dentro</label>'
+  box.innerHTML = '<label>Estrutura (opcional): capítulos ou módulos, com as seções ou aulas dentro. Em cursos, coloque os minutos de cada aula.</label>'
     + '<div id="sBuilder"></div>'
     + '<textarea id="fStruct" style="display:none"></textarea>'
     + '<small id="fStructInfo"></small>';
@@ -96,22 +159,42 @@ function renderBuilder(){
 
   $("fStruct").oninput = function(){
     var it = parseStruct($("fStruct").value);
-    if (it.length) { $("fUnits").value = it.length; $("fFirst").value = 1; $("fStructInfo").textContent = it.length+" itens no total: o app divide sozinho."; }
-    else $("fStructInfo").textContent = "";
+    if (it.length) {
+      $("fUnits").value = it.length; $("fFirst").value = 1;
+      var tot = it.reduce(function(a,x){ return a + (x.min||0); }, 0);
+      $("fStructInfo").textContent = it.length + " itens" + (tot ? " · " + Math.floor(tot/60) + "h" + pad(tot%60) + " de vídeo" : "") + ": o app divide sozinho.";
+    } else $("fStructInfo").textContent = "";
   };
+
+  $("fType").addEventListener("change", function(){
+    if ($("fType").value === "curso") $("fUnitKind").value = "aula";
+    autoImp();
+  });
 
   $("sBuilder").addEventListener("input", function(e){
     var el = e.target, b = el.getAttribute("data-b"); if (!b) return;
-    var i = +el.getAttribute("data-i");
+    var i = +el.getAttribute("data-i"), j = +el.getAttribute("data-j");
     if (b === "ch") sModel[i].name = el.value;
-    if (b === "sec") sModel[i].secs[+el.getAttribute("data-j")] = el.value;
+    if (b === "sec") sModel[i].secs[j].name = el.value;
+    if (b === "min") sModel[i].secs[j].min = Math.max(0, +el.value || 0);
     syncStruct();
   });
   $("sBuilder").addEventListener("click", function(e){
-    var el = e.target.closest("[data-b]"); if (!el || el.tagName === "INPUT") return;
+    var el = e.target.closest("[data-b]"); if (!el || el.tagName === "INPUT" || el.tagName === "TEXTAREA") return;
     var b = el.getAttribute("data-b"), i = +el.getAttribute("data-i"), focusSel = null;
+    if (b === "imp") { $("sImp").classList.toggle("hidden"); $("sImpTxt").focus(); return; }
+    if (b === "impx") { $("sImpTxt").value = ""; $("sImp").classList.add("hidden"); return; }
+    if (b === "impok") {
+      var items = parseStruct($("sImpTxt").value);
+      if (!items.length) { alert("Não encontrei aulas no texto 🐾"); return; }
+      sModel = modelFromItems(items);
+      if ($("fType").value === "curso") $("fUnitKind").value = "aula";
+      renderBuilder(); syncStruct();
+      toast("📥 " + items.length + " aulas importadas!");
+      return;
+    }
     if (b === "addch") { sModel.push({name:"", secs:[]}); focusSel = '[data-b="ch"][data-i="'+(sModel.length-1)+'"]'; }
-    if (b === "addsec") { sModel[i].secs.push(""); focusSel = '[data-b="sec"][data-i="'+i+'"][data-j="'+(sModel[i].secs.length-1)+'"]'; }
+    if (b === "addsec") { sModel[i].secs.push({name:"", min:0}); focusSel = '[data-b="sec"][data-i="'+i+'"][data-j="'+(sModel[i].secs.length-1)+'"]'; }
     if (b === "delch") { if ((sModel[i].secs.length || sModel[i].name) && !confirm("Excluir este capítulo e as seções dele?")) return; sModel.splice(i,1); }
     if (b === "delsec") sModel[i].secs.splice(+el.getAttribute("data-j"), 1);
     renderBuilder(); syncStruct();
@@ -126,16 +209,18 @@ openForm = function(m){
   $("fStruct").value = m && m.items ? structText(m.items) : "";
   sModel = modelFromItems(m && m.items ? m.items : []);
   renderBuilder();
-  $("fStructInfo").textContent = m && m.items && m.items.length ? m.items.length+" itens no total" : "";
+  if (m && m.items && m.items.length) $("fStruct").oninput(); else $("fStructInfo").textContent = "";
   if (m && !m.minPerUnit) $("fMin").value = "";
+  autoImp();
 };
 
 $("save").onclick = function(){
   var mode = $("fMode").value;
   var items = parseStruct($("fStruct").value);
   var minRaw = +$("fMin").value || 0;
+  var durOk = hasDur({items:items});
   if (mode === "deadline" && !$("fDeadline").value) { alert("Coloque a data da prova/meta."); return; }
-  if (mode === "minutes" && !minRaw) { alert("Para dividir por minutos por dia, preencha os minutos por unidade. Ou escolha 'Quantidade por dia'."); return; }
+  if (mode === "minutes" && !minRaw && !durOk) { alert("Para dividir por minutos por dia, coloque a duração das aulas ou os minutos por unidade. Ou escolha 'Quantidade por dia'."); return; }
   var m = {
     id: editingId || uidGen(),
     name: $("fName").value.trim() || "Material",
@@ -182,7 +267,7 @@ renderWeek = function(){
     var m = matOf(t.mat), box = cb.closest(".task"); if (!box) return;
     var sm = box.querySelector("small"); if (!sm) return;
     var ti = t.title || titleFor(m, t);
-    var tm = m.minPerUnit ? " · ~"+t.min+" min" : "";
+    var tm = (m.minPerUnit || hasDur(m)) ? " · ~"+t.min+" min" : "";
     if (ti) sm.textContent = ti + tm;
     else if (!m.minPerUnit) sm.textContent = (m.unitLabel||"")+" "+t.from+(t.to > t.from ? "–"+t.to : "");
   });
