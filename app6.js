@@ -43,7 +43,7 @@ function hasDur(m){ return !!(m && m.items && m.items.some(function(x){ return x
 
 var _buildTasks6 = buildTasks;
 buildTasks = function(m, startUnit, startDate){
-  if (!hasDur(m)) { _buildTasks6(m, startUnit, startDate); return; }
+  if (!hasDur(m) && m.mode !== "deadline") { _buildTasks6(m, startUnit, startDate); return; }
   var f = 1 + (m.pract||0)/100;
   var list = m.items.slice(startUnit-1); if (!list.length) return;
   var dur = list.map(function(x){ return (x.min || m.minPerUnit || 10) * f; });
@@ -406,7 +406,6 @@ renderReviews = function(){ REVIEW_CAP = revCfg().cap; _renderReviews6(); };
   };
 })();
 
-// ---------- FOCO: timer ou cronômetro + active recall + descanso ----------
 function fcfg(){
   var f = data.focus;
   if (!f.len) f.len = 20;
@@ -597,3 +596,21 @@ function fzConfig(){
 }
 
 if (loaded) renderAll();
+
+(function(){
+function L(id, t){
+var e = document.getElementById(id); if (!e) return;
+var l = e.previousElementSibling;
+if (l && l.tagName === "LABEL") l.textContent = t;
+}
+L("fName", "O que vou estudar");
+L("fType", "Tipo");
+L("fUnitKind", "Estudar por");
+L("fUnits", "Total");
+L("fFirst", "Começo na");
+L("fMin", "Minutos em cada uma (opcional)");
+L("fPract", "Tempo extra pra exercícios (%)");
+L("fMode", "Como distribuir");
+L("fDeadline", "Terminar até");
+L("fStart", "Primeiro dia");
+})();
