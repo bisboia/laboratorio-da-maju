@@ -1,4 +1,4 @@
-// ===== Laboratório da Maju — parte 6: estrutura com aulas/duração, importar, capas, modo mínimo ajustável, foco (timer/cronômetro + recall + descanso) =====
+// ===== Laboratório da Maju — parte 6: estrutura com aulas/duração, importar, capas, modo mínimo ajustável, foco (timer/cronômetro + recall + descanso), revisões ajustáveis =====
 
 // ---------- ESTRUTURA ----------
 function readDur(s){
@@ -139,7 +139,8 @@ function autoImp(){
     + "#fzCard{border:3px solid transparent;transition:border-color .3s}"
     + "#fzCard.study{border-color:#0B1F4B}#fzCard.recall{border-color:#6a4bc4}#fzCard.rest{border-color:#2e8b6f}"
     + "#fzCard.recall .timer{color:#6a4bc4}#fzCard.rest .timer{color:#2e8b6f}"
-    + "#fzPhase{font-weight:800;font-size:15px;margin-top:4px}";
+    + "#fzPhase{font-weight:800;font-size:15px;margin-top:4px}"
+    + "#fzWhat{font-weight:800;font-size:18px;margin:2px 0 8px}";
   document.head.appendChild(st);
 
   var fUnitsBox = $("fUnits").parentElement;
@@ -360,6 +361,51 @@ $("btnMin").onclick = function(){
   persist();
 };
 
+// ---------- REVISÕES: espaçada ou até a prova, com intervalos ajustáveis ----------
+function revCfg(){
+  if (!data.revCfg) data.revCfg = {intervals:[1,3,7,15,30], cap:20};
+  if (!data.revCfg.intervals || !data.revCfg.intervals.length) data.revCfg.intervals = [1,3,7,15,30];
+  if (!data.revCfg.cap) data.revCfg.cap = 20;
+  return data.revCfg;
+}
+function noSunday(d){ return parse(d).getDay()===0 ? addDays(d,-1) : d; }
+scheduleReviews = function(t){
+  var cfg = revCfg(), m = matOf(t.mat), base = today(), dates = [];
+  var iv = cfg.intervals.slice().sort(function(a,b){ return a-b; });
+  if (m.deadline && m.deadline > addDays(base, 2)) {
+    var final = noSunday(addDays(m.deadline, -2)), span = daysBetween(base, final);
+    var gaps = iv.slice(), last = gaps[gaps.length-1];
+    while (last < span) { last *= 2; gaps.push(last); }
+    gaps.forEach(function(k){ if (k < span - 1) dates.push(firstWork(addDays(base, k))); });
+    dates.push(final);
+  } else {
+    iv.forEach(function(k){ dates.push(firstWork(addDays(base, k))); });
+  }
+  dates.filter(function(d, i){ return dates.indexOf(d) === i; }).forEach(function(d){
+    data.reviews.push({id:uidGen(), task:t.id, mat:t.mat, label:taskLabel(t), due:d, done:false, doneAt:""});
+  });
+};
+var _renderReviews6 = renderReviews;
+renderReviews = function(){ REVIEW_CAP = revCfg().cap; _renderReviews6(); };
+(function(){
+  var b = document.createElement("button");
+  b.id = "btnRevCfg"; b.className = "sec"; b.type = "button";
+  b.title = "Ajustar revisões"; b.textContent = "🔁⚙️";
+  $("btnMinCfg").insertAdjacentElement("afterend", b);
+  b.onclick = function(){
+    var cfg = revCfg();
+    var v = prompt("Intervalos da revisão espaçada, em dias, separados por vírgula.\nCom data de prova, eles continuam crescendo até 2 dias antes da prova.", cfg.intervals.join(", "));
+    if (v !== null) {
+      var arr = v.split(/[,; ]+/).map(function(x){ return Math.round(+x); }).filter(function(x){ return x > 0 && x <= 365; });
+      if (arr.length) cfg.intervals = arr.sort(function(a,b){ return a-b; });
+      else alert("Não entendi os números 🐾 Ex.: 1, 3, 7, 15, 30");
+    }
+    var c = prompt("Máximo de minutos de revisão por dia:", cfg.cap);
+    if (c !== null) { c = Math.round(+c); if (c >= 5 && c <= 240) cfg.cap = c; else alert("Coloque entre 5 e 240 🐾"); }
+    persist(); toast("🔁 Revisões ajustadas! Valem para as próximas tarefas concluídas.");
+  };
+})();
+
 // ---------- FOCO: timer ou cronômetro + active recall + descanso ----------
 function fcfg(){
   var f = data.focus;
@@ -373,11 +419,18 @@ function fcfg(){
 }
 var fz = {phase:"idle", running:false, endAt:0, remaining:0, startAt:0, elapsed:0, studyMin:0, startedLen:0, iv:null};
 
+function focusTargetName(v){
+  if (!v) return "";
+  if (v.indexOf("r:") === 0) { var r = data.readings.find(function(x){ return x.id === v.slice(2); }); return r ? "📖 " + r.title : ""; }
+  var m = data.materials.find(function(x){ return x.id === v; }); return m ? (m.type === "curso" ? "💻 " : "📚 ") + m.name : "";
+}
+
 (function(){
   $("tab-foco").innerHTML =
     '<div class="card center" id="fzCard">'
     + '<div class="seg"><button class="fm" data-fm="timer">⏱️ Timer</button><button class="fm" data-fm="crono">⏲️ Cronômetro</button><button class="mini sec2" data-fz="cfg" title="Ajustar tempos">⚙️</button></div>'
     + '<div id="fzPhase"></div><div id="fzCat" class="cat big">🐱</div><div id="fzTime" class="timer">20:00</div>'
+    + '<div id="fzWhat"></div>'
     + '<select id="fzMat"></select>'
     + '<div class="row centerrow"><button data-fz="start" id="fzStart">▶ Começar</button><button class="sec2" data-fz="pause">⏸ Pausar</button>'
     + '<button class="sec2" data-fz="next" id="fzNext">⏭️ Próxima</button><button class="sec2" data-fz="stop">⏹ Encerrar</button></div>'
@@ -397,6 +450,11 @@ var fz = {phase:"idle", running:false, endAt:0, remaining:0, startAt:0, elapsed:
     if (a === "next") fzAdvance();
     if (a === "stop") fzStop();
     if (a === "cfg") fzConfig();
+  });
+  $("fzMat").addEventListener("change", function(){
+    fcfg().lastMat = this.value;
+    $("fzWhat").textContent = focusTargetName(this.value);
+    persist();
   });
 })();
 
@@ -424,8 +482,8 @@ function fzRender(){
     idle: f.mode === "timer"
       ? "Ciclo: " + f.len + " min de estudo · " + f.recall + " de recall · " + f.rest + " de descanso"
       : "Estude até sentir que parou de render · " + f.recall + " de recall · " + f.restCrono + " de descanso",
-    study: "📚 Estudando" + (fz.running ? "" : " (pausado)"),
-    recall: "🧠 Active Recall: explique em voz alta o que estudou" + (fz.running ? "" : " (pausado)"),
+    study: "📚 Focando" + (fz.running ? "" : " (pausado)"),
+    recall: "🧠 Active Recall: explique em voz alta o que você viu" + (fz.running ? "" : " (pausado)"),
     rest: "😴 Descanso" + (fz.running ? "" : " (pausado)")
   };
   $("fzPhase").textContent = ph[fz.phase];
@@ -438,13 +496,21 @@ function fzRender(){
   else fzShow();
   $("fzInfo").textContent = f.mode === "timer"
     ? "Timer de estudo: " + f.len + " min · " + (f.full||0) + "/3 sessões completas seguidas para subir +5 min"
-    : "No cronômetro, o estudo conta para cima. Quando cansar, toque em ✋ Parei de render.";
-  var sel = $("fzMat"), cur = sel.value;
-  sel.innerHTML = '<option value="">Foco geral</option>' + data.materials.map(function(m){ return '<option value="'+m.id+'">'+esc(m.name)+'</option>'; }).join("");
-  sel.value = cur;
+    : "No cronômetro, o tempo conta para cima. Quando cansar, toque em ✋ Parei de render.";
+
+  var sel = $("fzMat"), cur = sel.value || f.lastMat || "";
+  var mats = data.materials.map(function(m){ return '<option value="'+m.id+'">'+(m.type==="curso"?"💻 ":"📚 ")+esc(m.name)+'</option>'; }).join("");
+  var reads = data.readings.filter(function(r){ return r.read < r.total; }).map(function(r){ return '<option value="r:'+r.id+'">📖 '+esc(r.title)+'</option>'; }).join("");
+  sel.innerHTML = '<option value="">Foco geral</option>'
+    + (mats ? '<optgroup label="Estudos">' + mats + '</optgroup>' : '')
+    + (reads ? '<optgroup label="Leituras">' + reads + '</optgroup>' : '');
+  sel.value = cur; if (sel.value !== cur) sel.value = "";
+  sel.disabled = fz.phase !== "idle";
+  $("fzWhat").textContent = focusTargetName(sel.value);
+
   var last = f.sessions.slice(-12), max = Math.max.apply(null, last.map(function(s){ return s.min; }).concat([f.len,1]));
   $("focusChart").innerHTML = last.length ? last.map(function(s){
-    return '<div class="b" style="height:'+Math.round(s.min/max*100)+'%;'+(s.full?'':'opacity:.45')+'"><span>'+s.min+'</span></div>';
+    return '<div class="b" title="'+esc(focusTargetName(s.mat) || "Foco geral")+'" style="height:'+Math.round(s.min/max*100)+'%;'+(s.full?'':'opacity:.45')+'"><span>'+s.min+'</span></div>';
   }).join("") : '<small>Suas sessões vão aparecer aqui 🐾</small>';
 }
 renderFoco = fzRender;
@@ -495,7 +561,7 @@ function fzAdvance(){
   if (fz.phase === "study") {
     var r = fzStudyResult(); fz.studyMin = r.min; fzRecord(r);
     fz.phase = "recall"; fzCountdown(f.recall);
-    fzPing("🧠 Hora do Active Recall: explique o que você estudou!");
+    fzPing("🧠 Hora do Active Recall: explique o que você viu!");
   } else if (fz.phase === "recall") {
     var rest = f.mode === "crono" ? f.restCrono : f.rest;
     fz.phase = "rest"; fzCountdown(rest);
