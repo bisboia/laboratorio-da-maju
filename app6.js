@@ -1,7 +1,6 @@
-// ===== Laboratório da Maju — parte 6: capítulos/módulos, seções/aulas com duração, importar texto, capas =====
+// ===== Laboratório da Maju — parte 6: estrutura com aulas/duração, importar, capas, modo mínimo ajustável, foco (timer/cronômetro + recall + descanso) =====
 
 // ---------- ESTRUTURA ----------
-// Formato de texto: "# Módulo" e, embaixo, uma aula por linha com a duração no fim (ex.: "Aula 1 Intro | 12:30").
 function readDur(s){
   var m = String(s).match(/^(.*?)\s*(?:\||–|-|·)?\s*(?:(\d{1,2}):)?(\d{1,2}):(\d{2})\s*$/);
   if (m && (m[2] || m[3])) {
@@ -42,7 +41,6 @@ function titleFor(m, t){
 }
 function hasDur(m){ return !!(m && m.items && m.items.some(function(x){ return x.min; })); }
 
-// ----- cronograma usando a duração real das aulas -----
 var _buildTasks6 = buildTasks;
 buildTasks = function(m, startUnit, startDate){
   if (!hasDur(m)) { _buildTasks6(m, startUnit, startDate); return; }
@@ -75,7 +73,6 @@ buildTasks = function(m, startUnit, startDate){
   });
 };
 
-// ----- editor com botões -----
 var sModel = [];
 function modelFromItems(items){
   var out = [], cur = null;
@@ -119,7 +116,6 @@ function renderBuilder(){
     + '<div class="sb-row"><button type="button" class="mini" data-b="impok">Aplicar</button><button type="button" class="mini sec2" data-b="impx">Cancelar</button></div></div>';
   $("sBuilder").innerHTML = h;
 }
-// curso online: abre o importar sozinho
 function autoImp(){
   var box = $("sImp"); if (!box) return;
   if ($("fType").value === "curso" && !sModel.length) box.classList.remove("hidden");
@@ -137,7 +133,13 @@ function autoImp(){
     + ".sb-row input{margin:3px 0}"
     + ".sb-sec{margin-left:16px;font-size:14px}"
     + ".sb-min{width:72px !important;flex-shrink:0}"
-    + ".sb-add{margin:4px 0 0 16px}";
+    + ".sb-add{margin:4px 0 0 16px}"
+    + ".seg{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin-bottom:6px}"
+    + ".seg .fm{background:#e8eefc;color:#0B1F4B}.seg .fm.on{background:#0B1F4B;color:#fff}"
+    + "#fzCard{border:3px solid transparent;transition:border-color .3s}"
+    + "#fzCard.study{border-color:#0B1F4B}#fzCard.recall{border-color:#6a4bc4}#fzCard.rest{border-color:#2e8b6f}"
+    + "#fzCard.recall .timer{color:#6a4bc4}#fzCard.rest .timer{color:#2e8b6f}"
+    + "#fzPhase{font-weight:800;font-size:15px;margin-top:4px}";
   document.head.appendChild(st);
 
   var fUnitsBox = $("fUnits").parentElement;
@@ -271,6 +273,10 @@ renderWeek = function(){
     if (ti) sm.textContent = ti + tm;
     else if (!m.minPerUnit) sm.textContent = (m.unitLabel||"")+" "+t.from+(t.to > t.from ? "–"+t.to : "");
   });
+  var mins = minGoal();
+  document.querySelectorAll("#week .note").forEach(function(n){
+    if (/Modo mínimo/.test(n.textContent)) n.textContent = "😿➡️😸 Modo mínimo: " + mins + " min já contam!";
+  });
 };
 
 // ---------- CAPAS DOS LIVROS ----------
@@ -296,7 +302,6 @@ function fetchCover(r){
     })
     .catch(function(){ delete coverFetching[r.id]; });
 }
-
 var _readCard6 = readCard;
 readCard = function(r){
   var html = _readCard6(r);
@@ -307,7 +312,6 @@ readCard = function(r){
     : '<div class="cover ph" data-cact="cover" data-id="' + r.id + '" title="Toque para escolher a capa">📕</div>';
   return html.replace('<div class="card">', '<div class="card book">' + img + '<div class="bookbody">') + '</div>';
 };
-
 document.addEventListener("click", function(e){
   var el = e.target.closest("[data-cact]"); if (!el) return;
   var r = data.readings.find(function(x){ return x.id === el.getAttribute("data-id"); }); if (!r) return;
@@ -317,5 +321,213 @@ document.addEventListener("click", function(e){
   if (url) { r.cover = url; persist(); toast("📕 Capa trocada!"); }
   else { r.cover = ""; delete coverFetching[r.id]; persist(); }
 });
+
+// ---------- MODO MÍNIMO AJUSTÁVEL ----------
+function minGoal(){ return (data && +data.minMinutes) || 10; }
+dayMinutes = function(d){
+  var m = 0;
+  data.tasks.forEach(function(t){ if (t.doneAt===d) m += t.min; });
+  data.reviews.forEach(function(r){ if (r.doneAt===d) m += reviewMin(r); });
+  data.focus.sessions.forEach(function(s){ if (s.date===d && !s.mat) m += s.min; });
+  data.readings.forEach(function(r){ (r.logs||[]).forEach(function(l){ if (l.date===d) m += l.pages*2; }); });
+  if (!m && data.minDays.indexOf(d)>=0) m = minGoal();
+  return m;
+};
+(function(){
+  var b = document.createElement("button");
+  b.id = "btnMinCfg"; b.className = "sec"; b.type = "button";
+  b.title = "Ajustar o tempo do modo mínimo"; b.textContent = "⚙️";
+  $("btnMin").insertAdjacentElement("afterend", b);
+  b.onclick = function(){
+    var v = prompt("Quantos minutos contam no modo mínimo?", minGoal());
+    if (v === null) return;
+    v = Math.round(+v);
+    if (!v || v < 1 || v > 300) { alert("Coloque um número entre 1 e 300 🐾"); return; }
+    data.minMinutes = v; persist();
+    toast("⚙️ Modo mínimo agora é de " + v + " min");
+  };
+})();
+updateMinButton = function(){
+  var on = data.minDays.indexOf(today()) >= 0, mins = minGoal();
+  $("btnMin").textContent = on ? "😸 Modo mínimo ativo: " + mins + " min (clique para desfazer)" : "😿 Dia difícil? Modo mínimo (" + mins + " min)";
+};
+$("btnMin").onclick = function(){
+  var d = today();
+  if (parse(d).getDay()===0) { toast("Hoje é domingo, dia de descanso 😺"); return; }
+  var i = data.minDays.indexOf(d);
+  if (i >= 0) { data.minDays.splice(i,1); toast("Modo mínimo desativado 🐾"); }
+  else { data.minDays.push(d); toast("😸 Modo mínimo ativado: " + minGoal() + " minutinhos e o dia está salvo!"); }
+  persist();
+};
+
+// ---------- FOCO: timer ou cronômetro + active recall + descanso ----------
+function fcfg(){
+  var f = data.focus;
+  if (!f.len) f.len = 20;
+  if (!f.recall) f.recall = 5;
+  if (!f.rest) f.rest = 5;
+  if (!f.restCrono) f.restCrono = 5;
+  if (!f.mode) f.mode = "timer";
+  if (!f.sessions) f.sessions = [];
+  return f;
+}
+var fz = {phase:"idle", running:false, endAt:0, remaining:0, startAt:0, elapsed:0, studyMin:0, startedLen:0, iv:null};
+
+(function(){
+  $("tab-foco").innerHTML =
+    '<div class="card center" id="fzCard">'
+    + '<div class="seg"><button class="fm" data-fm="timer">⏱️ Timer</button><button class="fm" data-fm="crono">⏲️ Cronômetro</button><button class="mini sec2" data-fz="cfg" title="Ajustar tempos">⚙️</button></div>'
+    + '<div id="fzPhase"></div><div id="fzCat" class="cat big">🐱</div><div id="fzTime" class="timer">20:00</div>'
+    + '<select id="fzMat"></select>'
+    + '<div class="row centerrow"><button data-fz="start" id="fzStart">▶ Começar</button><button class="sec2" data-fz="pause">⏸ Pausar</button>'
+    + '<button class="sec2" data-fz="next" id="fzNext">⏭️ Próxima</button><button class="sec2" data-fz="stop">⏹ Encerrar</button></div>'
+    + '<p class="small" id="fzInfo"></p></div>'
+    + '<div class="card"><b>Seu foco crescendo 📈</b><div id="focusChart" class="chart"></div></div>';
+
+  $("tab-foco").addEventListener("click", function(e){
+    var m = e.target.closest("[data-fm]");
+    if (m) {
+      if (fz.phase !== "idle") { toast("Termine o ciclo antes de trocar 🐾"); return; }
+      fcfg().mode = m.getAttribute("data-fm"); persist(); fzRender(); return;
+    }
+    var b = e.target.closest("[data-fz]"); if (!b) return;
+    var a = b.getAttribute("data-fz");
+    if (a === "start") fzStart();
+    if (a === "pause") fzPause();
+    if (a === "next") fzAdvance();
+    if (a === "stop") fzStop();
+    if (a === "cfg") fzConfig();
+  });
+})();
+
+function fzCountdown(min){ fz.remaining = min*60; fz.endAt = Date.now() + fz.remaining*1000; fz.running = true; }
+function fzTick(){ clearInterval(fz.iv); fz.iv = setInterval(fzShow, 500); }
+function fzPing(msg){ toast(msg); try { if (navigator.vibrate) navigator.vibrate([200,100,200]); } catch(e){} }
+function fzElapsedMs(){ return fz.elapsed + (fz.running ? Date.now() - fz.startAt : 0); }
+
+function fzShow(){
+  if (fz.phase === "idle") return;
+  var s;
+  if (fz.phase === "study" && fcfg().mode === "crono") s = fzElapsedMs()/1000;
+  else {
+    s = fz.running ? (fz.endAt - Date.now())/1000 : fz.remaining;
+    if (s <= 0 && fz.running) { fzAdvance(); return; }
+  }
+  $("fzTime").textContent = fmt(s);
+}
+
+function fzRender(){
+  var f = fcfg();
+  document.querySelectorAll("#tab-foco .fm").forEach(function(b){ b.classList.toggle("on", b.getAttribute("data-fm") === f.mode); });
+  var card = $("fzCard"); card.className = "card center " + (fz.phase === "idle" ? "" : fz.phase);
+  var ph = {
+    idle: f.mode === "timer"
+      ? "Ciclo: " + f.len + " min de estudo · " + f.recall + " de recall · " + f.rest + " de descanso"
+      : "Estude até sentir que parou de render · " + f.recall + " de recall · " + f.restCrono + " de descanso",
+    study: "📚 Estudando" + (fz.running ? "" : " (pausado)"),
+    recall: "🧠 Active Recall: explique em voz alta o que estudou" + (fz.running ? "" : " (pausado)"),
+    rest: "😴 Descanso" + (fz.running ? "" : " (pausado)")
+  };
+  $("fzPhase").textContent = ph[fz.phase];
+  $("fzCat").textContent = fz.phase === "rest" ? "😺💤" : fz.phase === "recall" ? "🙀" : fz.phase === "study" ? "🐈" : "🐱";
+  $("fzCat").classList.toggle("running", fz.running && fz.phase === "study");
+  $("fzStart").textContent = fz.phase === "idle" ? "▶ Começar" : "▶ Continuar";
+  $("fzNext").classList.toggle("hidden", fz.phase === "idle");
+  $("fzNext").textContent = (fz.phase === "study" && f.mode === "crono") ? "✋ Parei de render" : "⏭️ Próxima";
+  if (fz.phase === "idle") $("fzTime").textContent = f.mode === "timer" ? fmt(f.len*60) : "00:00";
+  else fzShow();
+  $("fzInfo").textContent = f.mode === "timer"
+    ? "Timer de estudo: " + f.len + " min · " + (f.full||0) + "/3 sessões completas seguidas para subir +5 min"
+    : "No cronômetro, o estudo conta para cima. Quando cansar, toque em ✋ Parei de render.";
+  var sel = $("fzMat"), cur = sel.value;
+  sel.innerHTML = '<option value="">Foco geral</option>' + data.materials.map(function(m){ return '<option value="'+m.id+'">'+esc(m.name)+'</option>'; }).join("");
+  sel.value = cur;
+  var last = f.sessions.slice(-12), max = Math.max.apply(null, last.map(function(s){ return s.min; }).concat([f.len,1]));
+  $("focusChart").innerHTML = last.length ? last.map(function(s){
+    return '<div class="b" style="height:'+Math.round(s.min/max*100)+'%;'+(s.full?'':'opacity:.45')+'"><span>'+s.min+'</span></div>';
+  }).join("") : '<small>Suas sessões vão aparecer aqui 🐾</small>';
+}
+renderFoco = fzRender;
+
+function fzStart(){
+  var f = fcfg();
+  if (fz.running) return;
+  if (fz.phase === "idle") {
+    fz.phase = "study";
+    if (f.mode === "timer") { fz.startedLen = f.len; fzCountdown(f.len); }
+    else { fz.elapsed = 0; fz.startAt = Date.now(); fz.running = true; }
+  } else {
+    if (fz.phase === "study" && f.mode === "crono") fz.startAt = Date.now();
+    else fz.endAt = Date.now() + fz.remaining*1000;
+    fz.running = true;
+  }
+  fzTick(); fzRender();
+}
+function fzPause(){
+  if (!fz.running) return;
+  if (fz.phase === "study" && fcfg().mode === "crono") fz.elapsed += Date.now() - fz.startAt;
+  else fz.remaining = Math.max(0, (fz.endAt - Date.now())/1000);
+  fz.running = false; clearInterval(fz.iv); fzRender();
+}
+function fzStudyResult(){
+  var f = fcfg();
+  if (f.mode === "crono") return {min: Math.round(fzElapsedMs()/60000), full: true};
+  var rem = fz.running ? (fz.endAt - Date.now())/1000 : fz.remaining;
+  var full = rem <= 1;
+  return {min: full ? fz.startedLen : Math.floor((fz.startedLen*60 - Math.max(0, rem))/60), full: full};
+}
+function fzRecord(r){
+  var f = fcfg();
+  if (r.min >= 1) f.sessions.push({date:today(), min:r.min, full:r.full, mat:$("fzMat").value});
+  if (f.mode === "timer") {
+    if (r.full) {
+      f.full = (f.full||0) + 1; f.early = 0;
+      if (f.full >= 3) { f.full = 0; if (confirm("3 sessões completas seguidas! 🐱 Subir o estudo para " + (f.len+5) + " min?")) f.len += 5; }
+    } else {
+      f.early = (f.early||0) + 1; f.full = 0;
+      if (f.early >= 2 && f.len > 10) { f.early = 0; if (confirm("Tudo bem parar às vezes 😺 Quer voltar o estudo para " + (f.len-5) + " min por enquanto?")) f.len -= 5; }
+    }
+  }
+  persist();
+}
+function fzAdvance(){
+  var f = fcfg();
+  if (fz.phase === "study") {
+    var r = fzStudyResult(); fz.studyMin = r.min; fzRecord(r);
+    fz.phase = "recall"; fzCountdown(f.recall);
+    fzPing("🧠 Hora do Active Recall: explique o que você estudou!");
+  } else if (fz.phase === "recall") {
+    var rest = f.mode === "crono" ? f.restCrono : f.rest;
+    fz.phase = "rest"; fzCountdown(rest);
+    fzPing("😴 Descanso de " + rest + " min");
+  } else if (fz.phase === "rest") {
+    fzReset(); fzPing("😸 Ciclo completo! Bora mais um?"); fzRender(); return;
+  } else return;
+  fzTick(); fzRender();
+}
+function fzStop(){
+  if (fz.phase === "idle") return;
+  if (fz.phase === "study") fzRecord(fzStudyResult());
+  fzReset(); fzRender();
+}
+function fzReset(){
+  clearInterval(fz.iv);
+  fz = {phase:"idle", running:false, endAt:0, remaining:0, startAt:0, elapsed:0, studyMin:0, startedLen:0, iv:null};
+}
+function fzConfig(){
+  var f = fcfg();
+  function ask(label, cur){
+    var v = prompt(label, cur); if (v === null) return null;
+    v = Math.round(+v);
+    if (!v || v < 1 || v > 300) { alert("Coloque um número entre 1 e 300 🐾"); return null; }
+    return v;
+  }
+  var v;
+  if ((v = ask("Minutos de estudo no timer:", f.len)) !== null) f.len = v;
+  if ((v = ask("Minutos de Active Recall:", f.recall)) !== null) f.recall = v;
+  if ((v = ask("Minutos de descanso no timer:", f.rest)) !== null) f.rest = v;
+  if ((v = ask("Minutos de descanso no cronômetro:", f.restCrono)) !== null) f.restCrono = v;
+  persist(); fzRender(); toast("⚙️ Tempos ajustados!");
+}
 
 if (loaded) renderAll();
